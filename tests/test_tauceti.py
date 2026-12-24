@@ -1,10 +1,9 @@
-"""Tau Ceti HIIT: the hub's copy of the training log (tauceti.py), its routes,
-that the page and the hub merge two copies the same way, the page's sounds and
+"""Tau Ceti HIIT: the PC's copy of the training log (tauceti.py), that the page
+and that copy merge two copies the same way, the page's sounds and
 music, and how its figure is built, moves and shows its muscles.
 
     python tests/test_tauceti.py
 """
-import asyncio
 import json
 import logging
 import random
@@ -21,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 import tauceti as T  # noqa: E402
 
-PAGE = ROOT / "static" / "tauceti" / "index.html"
+PAGE = ROOT / "index.html"
 
 
 def _run(when: datetime, w="tabata", **kw):
@@ -98,9 +97,6 @@ def test_the_page_plans_the_same_week():
     page = PAGE.read_text(encoding="utf-8")
     plan = json.loads(re.search(r"const PLAN=(\[[^\]]*\])", page).group(1).replace("'", '"'))
     assert tuple(plan) == T.PLAN
-    app = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
-    for w in T.PLAN:
-        assert app.count(f"'run.{w}':") == 2, f"{w} is not named in both languages"
 
 
 def test_the_book_never_loses_a_session():
@@ -225,54 +221,6 @@ def test_a_log_crosses_in_a_link_and_is_known_by_its_seal():
     assert T.clean(back) == short and mark == T.seal(short)
     assert len(far) < 7000 and far_mark == T.seal(long), "the seal is of the whole log, not of what fitted"
     assert 50 < len(some["runs"]) < 900 and "r0000" in some["runs"] and "r0899" not in some["runs"]
-
-
-def test_only_the_hubs_own_page_may_write():
-    """No route replaces the log, and a page of another site cannot merge
-    into it: a form's content types are refused, and so is its origin."""
-    import httpx
-    import server
-
-    async def go():
-        with tempfile.TemporaryDirectory() as tmp:
-            keep = server.TAUCETI_BOOK, server.TAUCETI_PHONE
-            server.TAUCETI_BOOK = T.Book(Path(tmp) / "t")
-            server.TAUCETI_PHONE = T.Phone(Path(tmp) / "t")
-            try:
-                tr = httpx.ASGITransport(app=server.app)
-                async with httpx.AsyncClient(transport=tr, base_url="http://127.0.0.1") as c:
-                    url, js = "/api/tauceti/state", {"content-type": "application/json"}
-                    log = json.dumps({"runs": {"aaaa": _run(datetime.now())}})
-                    for path in (url, "/api/tauceti/phone"):
-                        assert (await c.post(path, content=log)).status_code == 415
-                        assert (await c.post(path, content=log, headers={"content-type": "text/plain"})).status_code == 415
-                        assert (await c.post(path, content=log, headers={**js, "origin": "https://example.com"})).status_code == 403
-                        assert (await c.post(path, content=log, headers={**js, "origin": "null"})).status_code == 403
-                        assert (await c.post(path, content="[1]", headers=js)).status_code == 400
-                        assert (await c.post(path, content="{", headers=js)).status_code == 400
-                    for odd in ({"runs": {}}, {"log": {}}, {"log": [], "seal": "0" * 64}, {"log": {}, "seal": "0" * 63}):
-                        assert (await c.post("/api/tauceti/phone", content=json.dumps(odd), headers=js)).status_code == 400
-                    assert (await c.get(url)).json()["state"] == T.empty(), "a refused write was kept"
-                    big = await c.post(url, content=b" " * (T.MAX_BODY + 1), headers=js)
-                    assert big.status_code == 413
-                    ok = await c.post(url, content=log, headers={**js, "origin": f"http://127.0.0.1:{server.PORT}"})
-                    assert ok.status_code == 200 and set(ok.json()["state"]["runs"]) == {"aaaa"}
-                    assert ok.json()["phone"] == {"at": None, "pending": True, "link": None}
-                    assert server.SOURCES["tauceti"].stat["call"] == 0, "the bell was not answered at once"
-                    # the phone brings one session and has not got this PC's
-                    theirs = T.clean({"runs": {"bbbb": _run(datetime.now(), "arms")}})
-                    met = await c.post("/api/tauceti/phone", headers=js,
-                                       content=json.dumps({"log": theirs, "seal": T.seal(theirs)}))
-                    assert set(met.json()["state"]["runs"]) == {"aaaa", "bbbb"} and met.json()["phone"]["pending"]
-                    both = met.json()["state"]
-                    met = await c.post("/api/tauceti/phone", content=json.dumps({"log": {}, "seal": T.seal(both)}), headers=js)
-                    assert met.json()["phone"]["pending"] is False and met.json()["state"] == both
-                    page = await c.get("/tauceti/")
-                    assert page.status_code == 200 and "<title>Tau Ceti HIIT</title>" in page.text
-                    assert (await c.get("/tauceti")).headers["location"] == "/tauceti/"
-            finally:
-                server.TAUCETI_BOOK, server.TAUCETI_PHONE = keep
-    asyncio.run(go())
 
 
 def test_the_app_goes_by_one_name():

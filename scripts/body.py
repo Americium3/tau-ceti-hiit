@@ -1,7 +1,7 @@
 """Builds the runner of Tau Ceti HIIT: one half of a human body, its bones and how
-each point follows them, written into static/tauceti/index.html as `BODY`.
+each point follows them, written into index.html as `BODY`.
 
-    python scripts/tauceti_body.py <mpfb2 data folder> [--check]
+    python scripts/body.py <mpfb2 data folder> [--check]
 
 The body is MakeHuman's base mesh and its shape targets (a young man, muscular,
 lean), as shipped for MPFB2. Those files are public domain (CC0), so nothing is
@@ -26,7 +26,7 @@ import pyfqmr
 import trimesh
 from skimage import measure
 
-PAGE = Path(__file__).resolve().parents[1] / "static" / "tauceti" / "index.html"
+PAGE = Path(__file__).resolve().parents[1] / "index.html"
 if len(sys.argv) < 2:
     sys.exit(__doc__)
 B = sys.argv[1].rstrip("/\\") + "/"
