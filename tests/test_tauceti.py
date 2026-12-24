@@ -254,6 +254,12 @@ const window={},document={visibilityState:'visible'},RM={matches:false};
 CUES = ["tick", "go", "rest", "turn", "done", "tap", "no", "beat", "prize", "intro"]
 
 
+def test_the_old_slogan_is_gone():
+    """The owner had it taken out of every screen, picture and voice."""
+    said = PAGE.read_text(encoding="utf-8").lower()
+    assert not re.findall(r"make (?:you|me) (?:a )?god|成神", said)
+
+
 def test_there_are_few_sounds_and_the_page_knows_them_all():
     page = PAGE.read_text(encoding="utf-8")
     called = sorted(set(re.findall(r"\bSND\.([A-Za-z_]+)\s*\(", page)))
